@@ -91,3 +91,10 @@ export {
   type TextSelectionOffsets,
 } from "./text_crdt.ts";
 export * from "./bytes.ts";
+export {
+  TransientChannelSession,
+  type TransientChannelPort,
+  type TransientChannel,
+  type ChannelRoute,
+  type ChannelEvent,
+} from "./channel.ts";

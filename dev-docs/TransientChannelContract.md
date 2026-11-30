@@ -1,6 +1,6 @@
 # Glial transient channels
 
-Status: draft for review. Applies to the existing Glade TypeScript client and
+Status: design cleared for implementation. See TransientChannelContract-Verdict.md. Applies to the existing Glade TypeScript client and
 Glial source packages. The published contracts and the Glade wire stay fixed.
 
 ## Problem and scope
@@ -45,7 +45,7 @@ two observers. The outer owner closes the socket.
 
 - Each open gets a fresh random channel ID. A route contains share, Glade ID,
   and optional binary key. Gyldan omits the key because its mounted local
-  route only accepts an absent key. Open installs the route before sending
+  route accepts an absent or empty key. Open installs the route before sending
   the frame.
 - A per-channel AbortSignal covers the full lifetime. A pre-aborted open
   MUST send nothing. A later abort, local close, or queue overrun rejects the
