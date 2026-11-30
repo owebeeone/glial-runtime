@@ -17,10 +17,20 @@ The Glade TypeScript client is the wire adapter. It must add an onChannel
 listener, wire-format send methods matching the three frame types, and an
 onSessionEnd notification. A call to openChannel sends a frame. Provider
 acceptance is application data. Channel events MUST be ordered as received.
-Data and close events for an obsolete socket MUST be ignored. onSessionEnd
-MUST fire once for each lost or deliberately closed live socket. Existing
-onDrop listeners keep their deliberate-close exclusion. Browser client
-consumers still use the existing connect and hello methods.
+A client MUST reject a second connect while it owns an opening or open
+socket. Explicit close retires that socket before exposing another
+connection. Messages and lifecycle notifications from a retired socket
+MUST be ignored. onSessionEnd MUST fire once when a live socket ends.
+The pending connection attempt and greetings MUST reject if their socket
+closes before completion. Existing onDrop listeners keep their deliberate-close
+exclusion. Browser client consumers use the existing connect and hello methods.
+
+The adapter MUST check the channel event field types before dispatch. Required
+strings and byte arrays must be present, and optional values must match their
+declared type or be absent. It drops a malformed frame without dispatching it.
+Outgoing channel frames MUST satisfy the existing 16 MiB encoded Glade frame
+limit before writing. An oversized send throws locally, allowing Glial to
+close the affected channel. Route-specific node limits still apply.
 
 Glial consumes the compilation-checked structural contract in
 test/fixtures/transient-channel-contract.ts. Glial owns channel IDs,
@@ -34,14 +44,19 @@ two observers. The outer owner closes the socket.
 ## Lifecycle and limits
 
 - Each open gets a fresh random channel ID. A route contains share, Glade ID,
-  and optional binary key. Open installs the route before sending the frame.
+  and optional binary key. Gyldan omits the key because its mounted local
+  route only accepts an absent key. Open installs the route before sending
+  the frame.
 - A per-channel AbortSignal covers the full lifetime. A pre-aborted open
   MUST send nothing. A later abort, local close, or queue overrun rejects the
   reader and sends one best-effort close. Local send/open failure cleans
   up the channel. A remote Close discards the route immediately, rejects a
   pending receiver, and permits earlier queued frames to be drained in order.
-- Bounded inbound state uses at most 32 live channels, with up to 16 queued
-  frames and 4 MiB queued bytes per channel. An oversized incoming frame or
+- Bounded inbound state uses at most 32 channels including peer-closed channels
+  with undrained data, with up to 16 queued frames and 4 MiB queued bytes per
+  channel. A peer-closed route ignores further inbound frames. Its retained
+  state consumes one slot until the last queued frame is taken or the channel
+  is disposed. The lifetime signal and session teardown can still dispose it. An oversized incoming frame or
   overflow terminates the affected channel. A channel supports at most one
   pending receive. Receiver misuse fails that call and leaves the channel
   usable. An open error or one bad channel does not close other channels.
@@ -56,9 +71,12 @@ two observers. The outer owner closes the socket.
 
 1. Type-check the structural port against the concrete Glade TypeScript
    client. Exercise independent consumer channels and cancellation, peer
-   close, connection loss and backpressure in focused tests.
+   close, connection loss, greeting rejection, stale socket callbacks, and backpressure
+   including after peer close in focused tests.
 2. Feed frozen CBOR messages through the existing client dispatch and verify
-   actual outgoing wire frames. Check existing client and Glial tests.
+   actual outgoing wire frames. Check malformed inbound shapes and the encoded
+   outbound size limit, including a payload that fits until framing overhead
+   is added. Check existing client and Glial tests.
 3. In the viewer workspace, use the real pinned local-channel node and a real
    Gyldan supplier. A disposable fixture should prove request and watch
    traffic, scope checks, and write outcomes. The browser host launch and
